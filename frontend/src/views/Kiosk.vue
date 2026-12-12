@@ -36,9 +36,11 @@
 import { ref, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
+import { useAuthStore } from '../stores/auth'
 
 const route = useRoute()
 const router = useRouter()
+const auth = useAuthStore()
 const state = ref('loading') // loading | ok | fail
 const err = ref('')
 const siteName = ref('')
@@ -65,6 +67,10 @@ async function boot() {
     localStorage.setItem('dcim_site_ids', JSON.stringify(d.site_ids || []))
     localStorage.setItem('dcim_display_token', token)
     localStorage.setItem('dcim_kiosk', '1')
+    // 同步 Pinia 状态，否则路由守卫读到的仍是空 token（同页写入 localStorage 不会自动刷新 store）
+    auth.token = d.token
+    auth.user = d.user
+    auth.site_ids = d.site_ids || []
     siteName.value = d.site ? d.site.name : ''
     state.value = 'ok'
     setTimeout(() => router.replace({ path: '/big-screen', query: { kiosk: '1' } }), 300)

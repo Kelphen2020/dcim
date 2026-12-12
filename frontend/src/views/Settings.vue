@@ -170,6 +170,36 @@
       </div>
     </div>
 
+    <!-- V77: HDMI 大屏展示终端（站点级令牌） -->
+    <div v-if="auth.isAdmin" class="card" style="margin-top:20px">
+      <div class="card-title"><SvgIcon name="screen" />大屏展示终端（HDMI 免密）</div>
+      <p class="muted" style="margin-bottom:14px">
+        为站点生成长期展示令牌，采集网关/一体机的 HDMI 开机页用该令牌免密进入可视化大屏（只读、锁定本站点）。
+        令牌仅在生成时明文显示一次；轮换或吊销后，终端需更新地址。
+      </p>
+      <div class="form-grid">
+        <label>站点
+          <select class="input" v-model.number="kioskSiteId" @change="loadKioskStatus">
+            <option v-for="s in kioskSites" :key="s.id" :value="s.id">{{ s.name }}</option>
+          </select>
+        </label>
+        <label>当前状态
+          <input class="input" :value="kioskEnabled ? ('已启用 ' + kioskTail) : '未配置'" readonly />
+        </label>
+        <label class="full" v-if="kioskURL">终端地址（复制到网关 /opt/dcim/kiosk.env）
+          <input class="input" :value="kioskURL" readonly @focus="$event.target.select()" />
+        </label>
+      </div>
+      <div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap">
+        <button class="btn btn-primary btn-sm" :disabled="kioskBusy || !kioskSiteId" @click="genKiosk">{{ kioskEnabled ? '轮换令牌' : '生成令牌' }}</button>
+        <button v-if="kioskEnabled" class="btn btn-ghost btn-sm" :disabled="kioskBusy" @click="revokeKiosk">吊销令牌</button>
+        <button v-if="kioskURL" class="btn btn-ghost btn-sm" @click="copyKiosk">复制地址</button>
+      </div>
+      <p v-if="kioskURL" class="muted" style="margin-top:10px;font-size:12px">
+        提示：令牌等同于“只读看板钥匙”，请勿公开；换机或人员变动建议轮换。
+      </p>
+    </div>
+
     <div class="card" style="margin-top:20px">
       <div class="card-title"><SvgIcon name="palette" />界面主题（站点默认）</div>
       <p class="muted" style="margin-bottom:14px">此处设置的是<b>站点默认主题</b>，对新用户/未选过主题的浏览器生效；个人主题请到「用户中心」设置，只影响自己。</p>
@@ -388,7 +418,50 @@ async function changePwd() {
   } catch (e) { pwd.err = e.response?.data?.msg || '修改失败' }
 }
 
-onMounted(() => { loadSys(); loadProfile(); loadHealthCfg(); loadAI() })
+onMounted(() => { loadSys(); loadProfile(); loadHealthCfg(); loadAI(); if (auth.isAdmin) loadKioskSites() })
+
+// ==================== V77 大屏展示终端令牌 ====================
+const kioskSites = ref([]), kioskSiteId = ref(0), kioskEnabled = ref(false), kioskTail = ref(''), kioskToken = ref(''), kioskBusy = ref(false)
+const kioskURL = computed(() => kioskToken.value ? `${location.origin}/#/kiosk?t=${kioskToken.value}` : '')
+async function loadKioskSites() {
+  const r = await api.get('/sites', { size: 100 })
+  kioskSites.value = (r.data && r.data.items) || []
+  if (!kioskSiteId.value && kioskSites.value.length) kioskSiteId.value = kioskSites.value[0].id
+  await loadKioskStatus()
+}
+async function loadKioskStatus() {
+  if (!kioskSiteId.value) return
+  const r = await api.get(`/sites/${kioskSiteId.value}/display-token`)
+  if (r.code === 0) { kioskEnabled.value = !!r.data.enabled; kioskTail.value = r.data.tail || '' }
+}
+async function genKiosk() {
+  if (!kioskSiteId.value) return
+  kioskBusy.value = true
+  const r = await api.post(`/sites/${kioskSiteId.value}/display-token`, {})
+  kioskBusy.value = false
+  if (r.code !== 0) return toastAuto(r.msg || '生成失败')
+  kioskToken.value = r.data.token
+  kioskEnabled.value = true
+  kioskTail.value = '****' + String(r.data.token).slice(-6)
+  toast('令牌已生成，请立即复制终端地址', 'success')
+}
+async function revokeKiosk() {
+  const ok = await showConfirm({ title: '吊销展示令牌', message: '吊销后所有使用该令牌的大屏终端将无法进入，需重新生成并更新终端地址。', confirmText: '确认吊销' })
+  if (!ok) return
+  kioskBusy.value = true
+  const r = await api.del(`/sites/${kioskSiteId.value}/display-token`)
+  kioskBusy.value = false
+  if (r.code !== 0) return toastAuto(r.msg || '吊销失败')
+  kioskToken.value = ''
+  kioskEnabled.value = false
+  kioskTail.value = ''
+  toast('已吊销', 'success')
+}
+async function copyKiosk() {
+  try { await navigator.clipboard.writeText(kioskURL.value); toast('已复制终端地址', 'success') }
+  catch { toast('复制失败，请手动选择复制', 'error') }
+}
+
 </script>
 
 <style scoped>

@@ -1,5 +1,5 @@
 <template>
-  <div class="bscreen">
+  <div class="bscreen" ref="root" :class="{ 'kiosk-fit': isKiosk }">
     <!-- 顶栏 -->
     <header class="bs-header">
       <h1 class="bs-title">{{ settings.site_title || 'DCIM' }} · 可视化驾驶舱</h1>
@@ -216,7 +216,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api from '../api'
 import * as echarts from 'echarts/core'
 import { LineChart, BarChart, PieChart, RadarChart } from 'echarts/charts'
@@ -226,7 +226,30 @@ import { useSettingsStore } from '../stores/settings'
 echarts.use([LineChart, BarChart, PieChart, RadarChart, GridComponent, TooltipComponent, LegendComponent, DataZoomComponent, CanvasRenderer])
 
 const router = useRouter()
+const route = useRoute()
 const settings = useSettingsStore()
+
+// V77: HDMI 展示终端模式 —— 大屏内容固定 1920x1080 设计，屏幕小于设计尺寸时整体等比缩放，避免电视上出现滚动条
+const isKiosk = computed(() => route.query.kiosk === '1')
+const root = ref(null)
+function fitScreen() {
+  const el = root.value
+  if (!el || !isKiosk.value) return
+  el.style.transform = ''
+  el.style.width = '100%'
+  el.style.height = ''
+  const vw = window.innerWidth, vh = window.innerHeight
+  const sw = el.scrollWidth || el.offsetWidth, sh = el.scrollHeight || el.offsetHeight
+  if (!sw || !sh) return
+  const k = Math.min(vw / sw, vh / sh, 1)
+  if (k < 0.999) {
+    el.style.transformOrigin = 'top left'
+    el.style.transform = `scale(${k})`
+    el.style.width = (100 / k) + '%'
+    el.style.height = (vh / k) + 'px'
+  }
+}
+window.addEventListener('resize', fitScreen)
 
 // 穿透导航：投屏(全屏)时新开路由仍留在应用内
 function go(path, query) { router.push({ path, query: query || {} }) }
@@ -559,11 +582,13 @@ onMounted(async () => {
   ro = new ResizeObserver(() => charts.forEach(c => c && c.resize()))
   ;[chartPower, chartPue, chartCab, chartAlert, chartTypes, chartRoomPower, chartBreakdown, chartRadar].forEach(r => r.value && ro.observe(r.value))
   document.addEventListener('dcim-theme-change', onThemeChange)
+  if (isKiosk.value) setTimeout(fitScreen, 400) // 等首屏图表布局稳定后再量高度
 })
 onUnmounted(() => {
   clearInterval(timer); clearInterval(clockTimer); clearInterval(warnRotTimer)
   ro && ro.disconnect()
   document.removeEventListener('dcim-theme-change', onThemeChange)
+  window.removeEventListener('resize', fitScreen)
   charts.forEach(c => c && c.dispose())
   if (document.fullscreenElement) document.exitFullscreen()
 })
@@ -571,6 +596,7 @@ onUnmounted(() => {
 
 <style scoped>
 /* 颜色全部走主题 CSS 变量：浅色/深色主题自动适配 */
+.bscreen.kiosk-fit { min-height: 0; }
 .bscreen { min-height: 100vh; background: var(--bg); color: var(--text); padding: 14px 18px; font-family: 'Arial', 'Microsoft YaHei', sans-serif; display: flex; flex-direction: column; gap: 12px; }
 .bs-header { display: flex; align-items: center; gap: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
 .bs-title { font-size: 22px; margin: 0; flex: 1; background: linear-gradient(90deg, var(--primary, #409eff), var(--accent, #36cfc9)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; letter-spacing: 1px; }
@@ -749,4 +775,12 @@ onUnmounted(() => {
   .chart-box { min-height: 200px; }
   .th-matrix { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ===== V77 HDMI 展示终端：整屏铺满（1080p/720p 电视不出现滚动条）===== */
+.bscreen.kiosk-fit { min-height: 100vh; height: 100vh; overflow: hidden; }
+.bscreen.kiosk-fit .bs-main { min-height: 0; }
+.bscreen.kiosk-fit .chart-box,
+.bscreen.kiosk-fit .chart-lg,
+.bscreen.kiosk-fit .chart-sm { min-height: 0; }
+.bscreen.kiosk-fit .bs-panel { overflow: hidden; }
 </style>

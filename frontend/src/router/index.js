@@ -63,6 +63,15 @@ const router = createRouter({ history: createWebHashHistory(), routes })
 router.beforeEach((to, from, next) => {
   const auth = useAuthStore()
   if (to.meta.public) return next()
+  // 兜底：store 尚未初始化但本地已有令牌（如展示终端会话写入）时回填
+  if (!auth.loggedIn) {
+    const tk = localStorage.getItem('dcim_token')
+    if (tk) {
+      auth.token = tk
+      try { auth.user = JSON.parse(localStorage.getItem('dcim_user') || 'null') } catch { auth.user = null }
+      try { auth.site_ids = JSON.parse(localStorage.getItem('dcim_site_ids') || '[]') } catch { auth.site_ids = [] }
+    }
+  }
   if (!auth.loggedIn) return next({ path: '/login', query: { redirect: to.fullPath } })
   if (to.meta.roles && !to.meta.roles.includes(auth.role)) return next('/dashboard')
   if (to.meta.title) document.title = to.meta.title + ' · DCIM'
