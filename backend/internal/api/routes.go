@@ -23,6 +23,9 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 		v1.POST("/wx-login", middleware.LoginRateLimitMiddleware(), h.WxLogin)
 		v1.POST("/wx-bind", middleware.LoginRateLimitMiddleware(), h.WxBind)
 		v1.GET("/public-settings", h.GetPublicSettings)
+		// V77: HDMI 大屏免密会话（展示令牌换只读 JWT）
+		v1.GET("/display/session", h.DisplaySession)
+		v1.POST("/display/session", h.DisplaySession)
 		// 边缘网关接入（独立密钥认证）
 		v1.POST("/gateway/register", h.GatewayRegister)
 				v1.POST("/gateway/heartbeat", h.GatewayHeartbeat)
@@ -269,6 +272,10 @@ func (h *Handler) RegisterRoutes(r *gin.Engine) {
 				admin.DELETE("/gateways/:id", h.DeleteGateway)
 				// V16 网关密钥重置 + 资产批量状态
 				admin.POST("/gateways/:id/reset-secret", h.ResetGatewaySecret)
+				// V77: HDMI 大屏展示令牌（站点级，生成/查询/吊销）
+				admin.GET("/sites/:id/display-token", h.GetDisplayToken)
+				admin.POST("/sites/:id/display-token", h.CreateDisplayToken)
+				admin.DELETE("/sites/:id/display-token", h.RevokeDisplayToken)
 				admin.POST("/gateways/:id/command", h.GatewayCommand)
 				authed2 := v1.Group("", middleware.Auth(), middleware.SiteScope())
 				authed2.GET("/gateways/:id/commands", h.GatewayCommands)

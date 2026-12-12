@@ -67,7 +67,7 @@
     </symbol>
   </svg>
 
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'kiosk-mode': isKiosk }">
     <header class="topbar">
       <button class="menu-btn" @click="mobileOpen = !mobileOpen" aria-label="菜单"><SvgIcon name="menu" /></button>
       <div class="logo">
@@ -134,7 +134,7 @@
 
 <script setup>
 import { computed, ref, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { useSettingsStore } from '../stores/settings'
 import AIAssistant from '../components/AIAssistant.vue'
@@ -145,6 +145,9 @@ import api from '../api'
 import { toastAuto } from '../ui-dialog'
 
 const router = useRouter()
+const route = useRoute()
+// V77: 大屏展示终端模式（/big-screen?kiosk=1）隐藏顶栏与侧边栏，整屏投送
+const isKiosk = computed(() => route.query.kiosk === '1')
 const auth = useAuthStore()
 const settings = useSettingsStore()
 const searchRef = ref(null) // V76 全局搜索面板
@@ -328,6 +331,10 @@ function logout() {
 
 <style scoped>
 .app-body { display: flex; flex: 1; min-height: 0; }
+/* V77 Kiosk：隐藏导航，仅保留大屏本体 */
+.app-shell.kiosk-mode .topbar, .app-shell.kiosk-mode .sidebar { display: none; }
+.app-shell.kiosk-mode .main-content { padding: 0; overflow: hidden; }
+.app-shell.kiosk-mode { height: 100vh; }
 .main-content { flex: 1; padding: 20px 24px; overflow-y: auto; }
 .topbar-phase { font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 20px; padding: 3px 10px; }
 .topbar-build { font-size: 10.5px; color: var(--muted); opacity: .75; font-family: var(--font-mono, monospace); letter-spacing: .2px; }

@@ -3,6 +3,8 @@ import { useAuthStore } from '../stores/auth'
 
 const routes = [
   { path: '/login', component: () => import('../views/Login.vue'), meta: { public: true } },
+  // V77: HDMI 大屏展示终端（用站点展示令牌换只读会话，无需人工登录）
+  { path: '/kiosk', component: () => import('../views/Kiosk.vue'), meta: { public: true, title: '大屏展示终端' } },
   { path: '/inspection-scan', component: () => import('../views/InspectionScan.vue'), meta: { title: '扫码巡检' } },
   {
     path: '/',
